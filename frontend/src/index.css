@@ -1,3 +1,46 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+:root {
+  color-scheme: light;
+}
+
+:focus-visible {
+  outline: 2px solid theme("colors.clay");
+  outline-offset: 3px;
+}
+
+/* KnightLoader: 8 knight moves of 0.8s each, ending where it started */
+.knight-path {
+  animation: knight-path 6.4s ease-in-out infinite;
+}
+
+.knight-hop {
+  animation: knight-hop 0.8s ease-in-out infinite;
+}
+
+@keyframes knight-path {
+  0%, 6.5% { transform: translate(0, 0); }
+  12.5%, 19% { transform: translate(100%, 200%); }
+  25%, 31.5% { transform: translate(200%, 0); }
+  37.5%, 44% { transform: translate(0, 100%); }
+  50%, 56.5% { transform: translate(200%, 200%); }
+  62.5%, 69% { transform: translate(100%, 0); }
+  75%, 81.5% { transform: translate(0, 200%); }
+  87.5%, 94% { transform: translate(200%, 100%); }
+  100% { transform: translate(0, 0); }
+}
+
+/* Lifts the knight while it is between squares */
+@keyframes knight-hop {
+  0%, 52%, 100% { transform: scale(1); }
+  76% { transform: scale(1.25); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .knight-path,
+  .knight-hop {
+    animation: none;
+  }
+}
