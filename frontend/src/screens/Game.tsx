@@ -2,6 +2,7 @@ import confetti from "canvas-confetti";
 import { useEffect, useState } from "react";
 import { Button } from "../components/Button"
 import { ChessBoard } from "../components/ChessBoard"
+import { Countdown } from "../components/Countdown"
 import { KnightLoader } from "../components/KnightLoader"
 import { MoveList } from "../components/MoveList"
 import { PlayerBar } from "../components/PlayerBar"
@@ -18,6 +19,7 @@ const RESIGN = "resign";
 const HOW_TO_PLAY = [
     "Click Play and wait for a second player. To try it alone, open this page in another tab.",
     "Click one of your pieces, then click a marked square to move there.",
+    "Every move has a time limit, shown next to the player's name. If it runs out, that player loses.",
     "Checkmate the other king to win. If you leave or refresh the page, you lose the game.",
 ];
 
@@ -44,6 +46,7 @@ export const Game = () => {
     const [phase, setPhase] = useState<Phase>("idle");
     const [color, setColor] = useState<Color>("w");
     const [result, setResult] = useState("");
+    const [turnMs, setTurnMs] = useState(0);
 
     useEffect(() => {
         if (!socket) {
@@ -61,6 +64,7 @@ export const Game = () => {
                     chess.reset();
                     setBoard(chess.board());
                     setColor(myColor === "white" ? "w" : "b");
+                    setTurnMs(payload.turnMs);
                     setPhase("playing");
                     break;
                 case MOVE:
@@ -70,6 +74,7 @@ export const Game = () => {
                 case GAME_OVER:
                     if (payload.reason === "left") setResult("Opponent left. You won!");
                     else if (payload.reason === "resign") setResult(payload.winner === myColor ? "Opponent resigned. You won!" : "You resigned");
+                    else if (payload.reason === "timeout") setResult(payload.winner === myColor ? "Opponent ran out of time. You won!" : "You ran out of time. You lost");
                     else if (payload.reason === "draw") setResult("Draw");
                     else setResult(payload.winner === myColor ? "Checkmate. You won!" : "Checkmate. You lost");
                     setPhase("over");
@@ -104,12 +109,15 @@ export const Game = () => {
         .flatMap(move => move.color === player && move.captured ? [move.captured] : [])
         .sort((a, b) => "qrbnp".indexOf(a) - "qrbnp".indexOf(b));
 
+    // The key makes it start again after every move
+    const countdown = <Countdown key={history.length} ms={turnMs} />;
+
     return (
         <main className="mx-auto grid max-w-7xl gap-6 px-4 pb-6 sm:px-6 lg:grid-cols-[auto_1fr]">
             <div className="rounded-3xl bg-card p-3 sm:p-4">
                 {/* The board is as big as the window height allows */}
                 <div className="mx-auto max-w-[max(280px,100vh_-_224px)] lg:w-[clamp(400px,min(100vh_-_224px,100vw_-_420px),720px)] lg:max-w-none">
-                    <PlayerBar name="Opponent" active={phase === "playing" && !myTurn} taken={takenBy(opponentColor)} takenColor={color} />
+                    <PlayerBar name="Opponent" active={phase === "playing" && !myTurn} countdown={countdown} taken={takenBy(opponentColor)} takenColor={color} />
                     <div className="my-1">
                         <ChessBoard
                             chess={chess}
@@ -122,7 +130,7 @@ export const Game = () => {
                             }))}
                         />
                     </div>
-                    <PlayerBar name="You" active={myTurn} taken={takenBy(color)} takenColor={opponentColor} />
+                    <PlayerBar name="You" active={myTurn} countdown={countdown} taken={takenBy(color)} takenColor={opponentColor} />
                 </div>
             </div>
             {/* The inner box fills the board's height, so a long move list scrolls instead of growing */}

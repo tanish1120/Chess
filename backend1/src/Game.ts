@@ -4,17 +4,22 @@ import { GAME_OVER, INIT_GAME, MOVE } from "./messages";
 
 type PlayerColor = "white" | "black";
 
+// A player who takes longer than this for one move loses the game
+const TURN_MS = (Number(process.env.TURN_MINUTES) || 3) * 60_000;
+
 export class Game {
     public player1: WebSocket; // white
     public player2: WebSocket; // black
     private board: Chess;
+    private turnTimer?: NodeJS.Timeout;
 
-    constructor(player1: WebSocket, player2: WebSocket) {
+    constructor(player1: WebSocket, player2: WebSocket, private onTimeout: () => void) {
         this.player1 = player1;
         this.player2 = player2;
         this.board = new Chess();
-        this.send(this.player1, INIT_GAME, { color: "white" });
-        this.send(this.player2, INIT_GAME, { color: "black" });
+        this.send(this.player1, INIT_GAME, { color: "white", turnMs: TURN_MS });
+        this.send(this.player2, INIT_GAME, { color: "black", turnMs: TURN_MS });
+        this.startTimer();
     }
 
     hasPlayer(socket: WebSocket) {
@@ -23,8 +28,7 @@ export class Game {
 
     // Returns true when this move ends the game
     makeMove(socket: WebSocket, from: string, to: string): boolean {
-        const currentPlayer = this.board.turn() === "w" ? this.player1 : this.player2;
-        if (socket !== currentPlayer) {
+        if (socket !== this.currentPlayer()) {
             return false;
         }
 
@@ -41,6 +45,7 @@ export class Game {
         this.sendToBoth(MOVE, move);
 
         if (!this.board.isGameOver()) {
+            this.startTimer();
             return false;
         }
         // After checkmate it is the loser's turn. Any other ending is a draw.
@@ -58,6 +63,23 @@ export class Game {
     playerLeft(socket: WebSocket) {
         const opponent = socket === this.player1 ? this.player2 : this.player1;
         this.send(opponent, GAME_OVER, { winner: this.opponentColor(socket), reason: "left" });
+    }
+
+    stopTimer() {
+        clearTimeout(this.turnTimer);
+    }
+
+    // Starts again from zero for every turn
+    private startTimer() {
+        this.stopTimer();
+        this.turnTimer = setTimeout(() => {
+            this.sendToBoth(GAME_OVER, { winner: this.opponentColor(this.currentPlayer()), reason: "timeout" });
+            this.onTimeout();
+        }, TURN_MS);
+    }
+
+    private currentPlayer() {
+        return this.board.turn() === "w" ? this.player1 : this.player2;
     }
 
     private opponentColor(socket: WebSocket): PlayerColor {
