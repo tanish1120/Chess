@@ -34,7 +34,7 @@ const celebrate = () => {
     confetti({ ...burst, angle: 120, origin: { x: 1, y: 0.9 } });
 };
 
-type Phase = "idle" | "waiting" | "playing" | "over";
+type Phase = "idle" | "waiting" | "playing" | "over" | "lost";
 
 export const Game = () => {
 
@@ -47,10 +47,10 @@ export const Game = () => {
 
     useEffect(() => {
         if (!socket) {
+            // The server ends the game when the connection drops
+            setPhase(phase => phase === "playing" ? "lost" : phase === "waiting" ? "idle" : phase);
             return;
         }
-        // A new connection never has a game yet
-        setPhase("idle");
 
         let myColor = "white";
         socket.onmessage = (event) => {
@@ -87,12 +87,14 @@ export const Game = () => {
         </main>
     )
 
+    const ended = phase === "over" || phase === "lost";
     const myTurn = phase === "playing" && chess.turn() === color;
     const status = {
         idle: "Click Play to start",
         waiting: "Waiting for opponent...",
         playing: !myTurn ? "Opponent's turn" : chess.inCheck() ? "You are in check" : "Your turn",
         over: result,
+        lost: "Connection lost. The game has ended",
     }[phase];
 
     const opponentColor: Color = color === "w" ? "b" : "w";
@@ -130,17 +132,17 @@ export const Game = () => {
                         <p role="status" className="font-serif text-4xl font-medium leading-[1.1] tracking-[-0.02em]">{status}</p>
                         {phase === "playing" && <p className="mt-3 text-lg text-secondary">You are {color === "w" ? "white" : "black"}</p>}
                         {phase === "waiting" && <KnightLoader className="mt-6 w-32" />}
-                        {(phase === "idle" || phase === "over") && <div className="mt-6">
+                        {(phase === "idle" || ended) && <div className="mt-6">
                             <Button onClick={() => {
                                 setPhase("waiting");
                                 socket.send(JSON.stringify({ type: INIT_GAME }));
                             }}>
-                                {phase === "over" ? "Play again" : "Play"}
+                                {ended ? "Play again" : "Play"}
                             </Button>
                         </div>}
                     </div>
                     <div className="flex min-h-0 flex-1 flex-col border-t border-ink/10 pt-6">
-                        {phase === "playing" || phase === "over" ? <>
+                        {phase === "playing" || ended ? <>
                             <h2 className="mb-3 font-serif text-2xl font-medium">Moves</h2>
                             <MoveList moves={history.map(move => move.san)} />
                         </> : <>
