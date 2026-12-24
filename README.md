@@ -2,12 +2,15 @@
 
 A real-time chess game for two players, right in the browser. Click Play, get matched with the next player and start. No account needed.
 
+**Play it live:** https://chess.tanish.space
+
 ## Features
 
 - Live moves on both boards over WebSockets
 - Every move checked on the server with chess.js
 - Possible moves, last move and check shown on the board
 - Checkmate, draw, resign and opponent-left endings
+- 3 minutes for each move, or the other player wins
 - Move list and captured pieces
 - Board flips for black, and works on phones
 
@@ -19,10 +22,10 @@ A real-time chess game for two players, right in the browser. Click Play, get ma
 
 ## Run it locally
 
-You need Node.js (tested with version 22). The latest version is on the `dev` branch.
+You need Node.js (tested with version 22).
 
 ```bash
-git clone -b dev https://github.com/tanish1120/Chess.git
+git clone https://github.com/tanish1120/Chess.git
 cd Chess
 ```
 
