@@ -1,53 +1,72 @@
 import { WebSocket } from "ws";
-import { INIT_GAME, MOVE } from "./messages";
+import { INIT_GAME, MOVE, RESIGN } from "./messages";
 import { Game } from "./Game";
 
 export class GameManager {
-    private games: Game[];
-    private pendingUser: WebSocket | null;
-    private users: WebSocket[];
+    private games: Game[] = [];
+    private pendingUser: WebSocket | null = null;
 
-    constructor() {
-        this.games = [];
-        this.pendingUser = null;
-        this.users = [];
+    addUser(socket: WebSocket) {
+        socket.on("message", (data) => this.handleMessage(socket, data.toString()));
     }
 
-    addUser(socket: WebSocket){
-        this.users.push(socket);
-        this.addHandler(socket);
+    removeUser(socket: WebSocket) {
+        if (this.pendingUser === socket) {
+            this.pendingUser = null;
+        }
+        const game = this.findGame(socket);
+        if (game) {
+            game.playerLeft(socket);
+            this.removeGame(game);
+        }
     }
 
-    removeUser(socket: WebSocket){
-        this.users = this.users.filter(user=> user!==socket);
-        // Stop the game here because the user left
-    }
+    private handleMessage(socket: WebSocket, data: string) {
+        let message;
+        try {
+            message = JSON.parse(data);
+        } catch {
+            return; // not JSON, ignore it
+        }
 
-    private addHandler(socket: WebSocket){
-        socket.on("message",(data) => {
-            const message = JSON.parse(data.toString());
-            
-            if(message.type === INIT_GAME){
-                if(this.pendingUser){
-                    // start the game
-                    const game = new Game(this.pendingUser, socket);
-                    this.games.push(game);
-                    this.pendingUser = null;
-                } else {
-                    this.pendingUser = socket;
-                }
+        if (message?.type === INIT_GAME) {
+            this.joinGame(socket);
+        } else if (message?.type === MOVE) {
+            const { from, to } = message.payload?.move ?? {};
+            if (typeof from !== "string" || typeof to !== "string") {
+                return;
             }
-
-            if(message.type == MOVE) {
-                console.log("Inside move")
-                const game = this.games.find(game => game.player1 === socket || game.player2 === socket);
-                if(game){
-                    console.log("Inside make Move")
-                    game.makeMove(socket, message.payload.move);
-                } else {
-                    console.error("Game not found for user", socket);
-                }
+            const game = this.findGame(socket);
+            if (game?.makeMove(socket, from, to)) {
+                this.removeGame(game);
             }
-        });
+        } else if (message?.type === RESIGN) {
+            const game = this.findGame(socket);
+            if (game) {
+                game.resign(socket);
+                this.removeGame(game);
+            }
+        }
+    }
+
+    private joinGame(socket: WebSocket) {
+        // Ignore a second Play click while waiting or already playing
+        if (this.pendingUser === socket || this.findGame(socket)) {
+            return;
+        }
+        if (this.pendingUser) {
+            this.games.push(new Game(this.pendingUser, socket));
+            this.pendingUser = null;
+        } else {
+            this.pendingUser = socket;
+        }
+    }
+
+    private findGame(socket: WebSocket) {
+        return this.games.find(game => game.hasPlayer(socket));
+    }
+
+    private removeGame(game: Game) {
+        this.games = this.games.filter(g => g !== game);
     }
 }

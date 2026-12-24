@@ -1,62 +1,61 @@
-import { Color, PieceSymbol, Square } from "chess.js"
-import { useState } from "react";
-import { MOVE } from "../screens/Game";
+import { Chess, Color, Square } from "chess.js"
+import { useEffect, useState } from "react";
 
-export const ChessBoard=({chess, board, socket, setBoard}:{
-    chess: any,
-    setBoard: any,
-    board: ({
-        square: Square;
-        type: PieceSymbol;
-        color: Color;
-    } | null) [][];
-    socket: WebSocket;
-}) =>{
-    const [from,setFrom] = useState<null | Square>(null);
+export const ChessBoard = ({chess, board, color, myTurn, onMove}: {
+    chess: Chess;
+    board: ReturnType<Chess["board"]>;
+    color: Color;
+    myTurn: boolean;
+    onMove: (from: Square, to: Square) => void;
+}) => {
+    const [from, setFrom] = useState<Square | null>(null);
 
-    return(
+    useEffect(() => {
+        if (!myTurn) setFrom(null);
+    }, [myTurn]);
+
+    const targets = from ? chess.moves({ square: from, verbose: true }).map(move => move.to) : [];
+
+    // Black sees the board from the other side
+    const order = color === "b" ? [7, 6, 5, 4, 3, 2, 1, 0] : [0, 1, 2, 3, 4, 5, 6, 7];
+
+    const handleClick = (square: Square, isMyPiece: boolean) => {
+        if (!myTurn) return;
+        if (isMyPiece) {
+            setFrom(square === from ? null : square);
+            return;
+        }
+        if (from && targets.includes(square)) {
+            onMove(from, square);
+        }
+        setFrom(null);
+    }
+
+    return (
         <div>
-            {
-                board.map((row,i) => {
-                    return <div key={i} className="flex">
-                        {row.map((square, j) => {
-                            const squareRepresentaion = String.fromCharCode(97 + (j % 8))+""+ (8-i) as Square; 
-                            console.log(squareRepresentaion);
-                            return<div onClick={()=>{
-                                if(!from){
-                                    setFrom(squareRepresentaion);
-                                }else{
-                                    socket.send(JSON.stringify({
-                                        type: MOVE,
-                                        payload: {
-                                            move:{
-                                                from,
-                                                to: squareRepresentaion
-                                            }
-                                        }
-                                    }))
-                                    setFrom(null);
-                                    chess.move({
-                                        from,
-                                        to: squareRepresentaion
-                                    });
-                                    setBoard(chess.board());
-                                    console.log({
-                                        from,
-                                        to: squareRepresentaion
-                                    })
-                                }
-                            }} key={j} className={`w-16 h-16 ${(i+j)%2==0? 'bg-[#ebecd0]':'bg-[#779556]'} flex justify-center items-center`}>
-                                <div className="w-full justify-center flex h-full">
-                                    <div className="h-full justify-center flex flex-col">
-                                        {square ? <img className="w-10" src={`/${square?.color === "b" ? square?.type : `${square?.type?.toUpperCase()} copy`}.png`} /> : null} 
-                                    </div>
-                                </div>
+            {order.map(i => (
+                <div key={i} className="flex">
+                    {order.map(j => {
+                        const square = String.fromCharCode(97 + j) + (8 - i) as Square;
+                        const piece = board[i][j];
+                        const background = square === from
+                            ? "bg-[#f6f669]"
+                            : (i + j) % 2 === 0 ? "bg-[#ebecd0]" : "bg-[#779556]";
+                        const target = targets.includes(square) ? "ring-4 ring-inset ring-[#f6c945]" : "";
+
+                        return (
+                            <div
+                                key={j}
+                                data-square={square}
+                                onClick={() => handleClick(square, piece?.color === color)}
+                                className={`w-16 h-16 flex justify-center items-center ${background} ${target}`}
+                            >
+                                {piece && <img className="w-10" src={`/${piece.color === "b" ? piece.type : `${piece.type.toUpperCase()} copy`}.png`} />}
                             </div>
-                        })}
-                    </div>
-                })
-            }
+                        )
+                    })}
+                </div>
+            ))}
         </div>
     )
 }

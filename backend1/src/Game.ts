@@ -2,85 +2,74 @@ import { WebSocket } from "ws";
 import { Chess } from 'chess.js'
 import { GAME_OVER, INIT_GAME, MOVE } from "./messages";
 
+type PlayerColor = "white" | "black";
+
 export class Game {
-    public player1: WebSocket;
-    public player2: WebSocket;
-    public board: Chess
-    private startTime: Date;
-    private moveCount = 0;
+    public player1: WebSocket; // white
+    public player2: WebSocket; // black
+    private board: Chess;
 
     constructor(player1: WebSocket, player2: WebSocket) {
         this.player1 = player1;
         this.player2 = player2;
         this.board = new Chess();
-        this.startTime = new Date();
-        this.player1.send(JSON.stringify({
-            type: INIT_GAME,
-            payload: {
-                color: "white"
-            }
-        }));
-        this.player2.send(JSON.stringify({
-            type: INIT_GAME,
-            payload: {
-                color: "black"
-            }
-        }));
+        this.send(this.player1, INIT_GAME, { color: "white" });
+        this.send(this.player2, INIT_GAME, { color: "black" });
     }
 
-    makeMove(socket: WebSocket, move: {
-        from: string;
-        to: string;
-    }) {
-        //Validation here
-        // If it is user's move
-        // Is user's move valid
+    hasPlayer(socket: WebSocket) {
+        return this.player1 === socket || this.player2 === socket;
+    }
 
-        // Validate the type of move using zod
-        if (this.moveCount % 2 === 0 && socket !== this.player1) {
-            return
-        }
-        if (this.moveCount % 2 === 1 && socket !== this.player2) {
-            return;
+    // Returns true when this move ends the game
+    makeMove(socket: WebSocket, from: string, to: string): boolean {
+        const currentPlayer = this.board.turn() === "w" ? this.player1 : this.player2;
+        if (socket !== currentPlayer) {
+            return false;
         }
 
+        // A pawn that reaches the last row always becomes a queen.
+        // chess.js ignores "promotion" for every other move.
+        const move = { from, to, promotion: "q" };
         try {
             this.board.move(move);
-        } catch(e) {
-            console.log(e);
-            return;
+        } catch {
+            return false; // illegal move
         }
 
-        console.log("Move success")
+        // Both players update their board from this message, so they stay in sync
+        this.sendToBoth(MOVE, move);
 
-        if (this.board.isGameOver()) {
-            // Send the game over message to both players
-            this.player1.emit(JSON.stringify({
-                type: GAME_OVER,
-                payload: {
-                    winner: this.board.turn() === "w" ? "black" : "white"
-                }
-            }))
-            this.player2.emit(JSON.stringify({
-                type: GAME_OVER,
-                payload: {
-                    winner: this.board.turn() === "w" ? "black" : "white"
-                }
-            }))
-            return;
+        if (!this.board.isGameOver()) {
+            return false;
         }
+        // After checkmate it is the loser's turn. Any other ending is a draw.
+        const winner: PlayerColor | null = !this.board.isCheckmate()
+            ? null
+            : this.board.turn() === "w" ? "black" : "white";
+        this.sendToBoth(GAME_OVER, { winner, reason: winner ? "checkmate" : "draw" });
+        return true;
+    }
 
-        if (this.moveCount % 2 === 0) {
-            this.player2.send(JSON.stringify({
-                type: MOVE,
-                payload: move
-            }))
-        } else {
-            this.player1.send(JSON.stringify({
-                type: MOVE,
-                payload: move
-            }))
-        }
-        this.moveCount++;
+    resign(socket: WebSocket) {
+        this.sendToBoth(GAME_OVER, { winner: this.opponentColor(socket), reason: "resign" });
+    }
+
+    playerLeft(socket: WebSocket) {
+        const opponent = socket === this.player1 ? this.player2 : this.player1;
+        this.send(opponent, GAME_OVER, { winner: this.opponentColor(socket), reason: "left" });
+    }
+
+    private opponentColor(socket: WebSocket): PlayerColor {
+        return socket === this.player1 ? "black" : "white";
+    }
+
+    private sendToBoth(type: string, payload: object) {
+        this.send(this.player1, type, payload);
+        this.send(this.player2, type, payload);
+    }
+
+    private send(socket: WebSocket, type: string, payload: object) {
+        socket.send(JSON.stringify({ type, payload }));
     }
 }

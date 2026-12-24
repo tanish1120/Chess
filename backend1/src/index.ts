@@ -7,5 +7,7 @@ const gameManager = new GameManager();
 
 wss.on('connection', function connection(ws) {
   gameManager.addUser(ws)
-  ws.on("disconnect", () => gameManager.removeUser(ws))
+  ws.on("close", () => gameManager.removeUser(ws))
+  // Without this, a broken connection would crash the whole server
+  ws.on("error", (error) => console.error("Socket error:", error.message))
 });
